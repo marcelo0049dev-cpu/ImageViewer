@@ -1,0 +1,272 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="using:MPMike"
+        mc:Ignorable="d"
+        d:DesignWidth="1100"
+        d:DesignHeight="700"
+        x:Class="MPMike.MainWindow"
+        Title="MPMike"
+        Width="1100"
+        Height="700"
+        MinWidth="640"
+        MinHeight="420"
+        WindowStartupLocation="CenterScreen"
+        Background="#170124"
+        DragDrop.AllowDrop="True">
+
+    <!-- ============================== Palette ============================== -->
+    <Window.Resources>
+        <SolidColorBrush x:Key="PanelBrush" Color="#1E0B31"/>
+        <SolidColorBrush x:Key="SidebarBrush" Color="#190829"/>
+        <SolidColorBrush x:Key="ViewerBrush" Color="#241037"/>
+        <SolidColorBrush x:Key="SoftBorderBrush" Color="#3B1F57"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#A855F7"/>
+        <SolidColorBrush x:Key="TextBrush" Color="#F3E8FF"/>
+        <SolidColorBrush x:Key="MutedBrush" Color="#A78BCA"/>
+    </Window.Resources>
+
+    <!-- ============================== Styles ============================== -->
+    <Window.Styles>
+        <!-- Toolbar buttons (works for Button and ToggleButton) -->
+        <Style Selector=":is(TemplatedControl).tool">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="#2B1346"/>
+            <Setter Property="BorderBrush" Value="{StaticResource SoftBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <!-- Smooth hover transition on the template part that actually draws the button -->
+        <Style Selector=":is(TemplatedControl).tool /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector=":is(TemplatedControl).tool:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#43206A"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector=":is(TemplatedControl).tool:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#5B2A93"/>
+        </Style>
+        <Style Selector="ToggleButton.tool:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#7C3AED"/>
+            <Setter Property="BorderBrush" Value="#C4B5FD"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="ToggleButton.tool:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#8B5CF6"/>
+        </Style>
+
+        <!-- Thumbnail list items -->
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="3"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#2A1245"/>
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#3A1A62"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+        </Style>
+        <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#3A1A62"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240" MinWidth="160" MaxWidth="420"/>
+            <ColumnDefinition Width="4"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ============================== Toolbar ============================== -->
+        <Border Grid.Row="0"
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Background="{StaticResource PanelBrush}"
+                BorderBrush="{StaticResource SoftBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,10">
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Name="btnOpen" Classes="tool" Content="Open"
+                        ToolTip.Tip="Open images (Ctrl+O)"/>
+                <Button Name="btnFolder" Classes="tool" Content="Folder"
+                        ToolTip.Tip="Open a whole folder (recursive)"/>
+                <Button Name="btnRecents" Classes="tool" Content="Recents"
+                        ToolTip.Tip="Recently opened images"/>
+
+                <Border Width="1" Margin="6,4" Background="{StaticResource SoftBorderBrush}"/>
+
+                <Button Name="btnZoomOut" Classes="tool" Content="Zoom Out"
+                        ToolTip.Tip="Zoom out (-)"/>
+                <Button Name="btnZoomIn" Classes="tool" Content="Zoom In"
+                        ToolTip.Tip="Zoom in (+)"/>
+                <Button Name="btnFit" Classes="tool" Content="Fit"
+                        ToolTip.Tip="Fit to window (0 or double-click)"/>
+                <Button Name="btnActual" Classes="tool" Content="100%"
+                        ToolTip.Tip="Actual size (1 or double-click)"/>
+
+                <Border Width="1" Margin="6,4" Background="{StaticResource SoftBorderBrush}"/>
+
+                <ToggleButton Name="btnGrab" Classes="tool" Content="Grab" IsChecked="True"
+                              ToolTip.Tip="Drag the image to pan (middle mouse button always pans)"/>
+            </StackPanel>
+        </Border>
+
+        <!-- ============================== Sidebar ============================== -->
+        <Border Name="Sidebar"
+                Grid.Row="1"
+                Grid.Column="0"
+                Background="{StaticResource SidebarBrush}">
+
+            <!-- ListBox virtualizes its items: only visible thumbnails are realized and decoded -->
+            <ListBox Name="ThumbList"
+                     Background="Transparent"
+                     Padding="8"
+                     SelectionMode="Single"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:ThumbItem">
+                        <Border Height="112"
+                                CornerRadius="9"
+                                ClipToBounds="True"
+                                Background="#2A1245">
+                            <Grid>
+                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"/>
+
+                                <!-- File name over a soft gradient so it stays readable on any photo -->
+                                <Border VerticalAlignment="Bottom" Padding="8,14,8,6">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                            <GradientStop Color="#00000000" Offset="0"/>
+                                            <GradientStop Color="#B3000000" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <TextBlock Text="{Binding FileName}"
+                                               FontSize="11"
+                                               Foreground="White"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <!-- Resizable sidebar -->
+        <GridSplitter Grid.Row="1"
+                      Grid.Column="1"
+                      Width="4"
+                      Background="{StaticResource SoftBorderBrush}"/>
+
+        <!-- ============================== Viewer ============================== -->
+        <Border Grid.Row="1"
+                Grid.Column="2"
+                Background="{StaticResource ViewerBrush}">
+            <Grid>
+                <!-- The image gets an explicit size when zooming, so the scrollbars are always correct -->
+                <ScrollViewer Name="MainScroll"
+                              Background="Transparent"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              AllowAutoHide="True">
+                    <Image Name="ImageContent"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Stretch="Uniform"
+                           RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                </ScrollViewer>
+
+                <!-- Shown while nothing is loaded -->
+                <StackPanel Name="EmptyState"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="6"
+                            IsHitTestVisible="False">
+                    <TextBlock Text="Drop images or a folder here"
+                               FontSize="22"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center"
+                               Foreground="{StaticResource TextBrush}"/>
+                    <TextBlock Text="or press Ctrl+O to open files"
+                               HorizontalAlignment="Center"
+                               Foreground="{StaticResource MutedBrush}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ============================== Status bar ============================== -->
+        <Border Grid.Row="2"
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Background="{StaticResource PanelBrush}"
+                BorderBrush="{StaticResource SoftBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,6">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBlock Name="StatusFile"
+                           Grid.Column="0"
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="12"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Name="StatusIndex"
+                           Grid.Column="1"
+                           Margin="16,0,0,0"
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="12"/>
+                <TextBlock Name="ZoomText"
+                           Grid.Column="2"
+                           Margin="16,0,0,0"
+                           MinWidth="44"
+                           TextAlignment="Right"
+                           Foreground="{StaticResource TextBrush}"
+                           FontSize="12"
+                           FontWeight="SemiBold"/>
+            </Grid>
+        </Border>
+
+        <!-- ============================== Drag and drop overlay ============================== -->
+        <Grid Name="DropOverlay"
+              Grid.Row="0"
+              Grid.Column="0"
+              Grid.RowSpan="3"
+              Grid.ColumnSpan="3"
+              Background="#CC170124"
+              IsVisible="False"
+              IsHitTestVisible="False">
+            <Rectangle Margin="24"
+                       RadiusX="18"
+                       RadiusY="18"
+                       Stroke="{StaticResource AccentBrush}"
+                       StrokeThickness="2"
+                       StrokeDashArray="6,4"/>
+            <TextBlock Text="Drop to open"
+                       FontSize="26"
+                       FontWeight="SemiBold"
+                       Foreground="White"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"/>
+        </Grid>
+    </Grid>
+</Window>
