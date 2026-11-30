@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
 
     private ThumbItem[] _items = Array.Empty<ThumbItem>();
     private Bitmap? _currentBitmap;
+    private string? _shownPath;            // image currently shown (or being loaded), avoids decoding it twice
     private int _loadVersion;                // incremented on every load so stale loads can be discarded
 
     private double _zoom = 1.0;              // 1.0 = 100% (one image pixel per device-independent pixel)
@@ -102,6 +104,9 @@ public partial class MainWindow : Window
 
         // Tunnel so shortcuts work no matter which control has focus
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+
+        // Files passed by the OS ("Open with", double-click, command line)
+        Opened += async (_, _) => await OpenFromArgsAsync();
 
         Closed += (_, _) => Cleanup();
     }
@@ -179,6 +184,189 @@ public partial class MainWindow : Window
 
     private static bool IsSupported(string path) => SupportedExtensions.Contains(Path.GetExtension(path));
 
+    // ------------------------------------------------------------------ command line patterns
+
+    private static readonly StringComparer PathComparer =
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static readonly char[] WildcardChars = { '*', '?' };
+
+    /// <summary>
+    /// Turns command line arguments into image paths. Supported arguments:
+    /// a single file, several files, a folder (only when it is the sole argument),
+    /// wildcards (<c>*</c>, <c>*.png</c>, <c>photo_??.jpg</c>) and brace lists
+    /// (<c>{*.png,*.jpg,*.webp}</c>, <c>*.{png,jpg}</c>) with any number of items.
+    /// The shell usually expands unquoted wildcards itself; quoted ones reach us as text and are expanded here.
+    /// Wildcards apply to file names only, matching is case-insensitive and non-image files are ignored.
+    /// </summary>
+    private static (List<string> Files, bool SingleFile) ResolveArgs(string[] args)
+    {
+        var result = new List<string>();
+        var singleFile = false;
+
+        foreach (var raw in args)
+        {
+            // "\," is how a comma is escaped in the shell to stop it from splitting {a,b} itself.
+            var arg = raw.Replace("\\,", ",");
+            if (arg.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+                arg = new Uri(arg).LocalPath;
+
+            // A real file always wins (even if its name contains * or {).
+            if (File.Exists(arg))
+            {
+                if (IsSupported(arg))
+                {
+                    result.Add(Path.GetFullPath(arg));
+                    singleFile = args.Length == 1;
+                }
+                continue;
+            }
+
+            // Folders are only expanded when passed alone, so "mciv *" does not pull in sub folders.
+            if (Directory.Exists(arg))
+            {
+                if (args.Length == 1) result.AddRange(ImagesIn(arg));
+                continue;
+            }
+
+            foreach (var pattern in ExpandBraces(arg))
+            {
+                if (File.Exists(pattern))
+                {
+                    if (IsSupported(pattern)) result.Add(Path.GetFullPath(pattern));
+                }
+                else if (pattern.IndexOfAny(WildcardChars) >= 0)
+                {
+                    result.AddRange(ExpandWildcards(pattern));
+                }
+            }
+        }
+
+        var files = result.Distinct(PathComparer).ToList();
+        return (files, singleFile && files.Count == 1);
+    }
+
+    private static IEnumerable<string> ImagesIn(string dir)
+    {
+        var options = new EnumerationOptions { IgnoreInaccessible = true };
+        return Directory.EnumerateFiles(dir, "*", options)
+            .Where(IsSupported)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .Select(Path.GetFullPath);
+    }
+
+    /// <summary>Expands one wildcard pattern (file name part only) inside its folder.</summary>
+    private static IEnumerable<string> ExpandWildcards(string pattern)
+    {
+        var dir = Path.GetDirectoryName(pattern);
+        if (string.IsNullOrEmpty(dir)) dir = Directory.GetCurrentDirectory();
+
+        var namePattern = Path.GetFileName(pattern);
+        if (namePattern.Length == 0 || !Directory.Exists(dir)) return Array.Empty<string>();
+
+        var options = new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive, IgnoreInaccessible = true };
+        return Directory.EnumerateFiles(dir, namePattern, options)
+            .Where(IsSupported)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .Select(Path.GetFullPath);
+    }
+
+    /// <summary>
+    /// Shell-style brace expansion: "{*.png,*.jpg}" -> "*.png", "*.jpg"; "a/*.{png,gif}" -> "a/*.png", "a/*.gif".
+    /// Supports any number of items and nested groups. Unbalanced braces are treated as plain text.
+    /// </summary>
+    private static IEnumerable<string> ExpandBraces(string text)
+    {
+        var open = text.IndexOf('{');
+        if (open < 0)
+        {
+            yield return text;
+            yield break;
+        }
+
+        // Find the matching closing brace
+        var depth = 0;
+        var close = -1;
+        for (var i = open; i < text.Length; i++)
+        {
+            if (text[i] == '{') depth++;
+            else if (text[i] == '}' && --depth == 0)
+            {
+                close = i;
+                break;
+            }
+        }
+
+        if (close < 0)
+        {
+            yield return text;
+            yield break;
+        }
+
+        var prefix = text[..open];
+        var suffix = text[(close + 1)..];
+        var body = text[(open + 1)..close];
+
+        // Split the body on top-level commas only
+        var parts = new List<string>();
+        depth = 0;
+        var start = 0;
+        for (var i = 0; i < body.Length; i++)
+        {
+            if (body[i] == '{') depth++;
+            else if (body[i] == '}') depth--;
+            else if (body[i] == ',' && depth == 0)
+            {
+                parts.Add(body[start..i].Trim());
+                start = i + 1;
+            }
+        }
+        parts.Add(body[start..].Trim());
+
+        foreach (var part in parts)
+            foreach (var expanded in ExpandBraces(prefix + part + suffix))
+                yield return expanded;
+    }
+
+    /// <summary>
+    /// Opens the image files passed on the command line (this is how the OS hands over a file
+    /// when the user double-clicks an image or chooses "Open with"). One file loads its whole
+    /// folder with that file selected, like a regular image viewer; several files load as a set.
+    /// </summary>
+    private async Task OpenFromArgsAsync()
+    {
+        var args = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Args;
+        if (args is null || args.Length == 0) return;
+
+        try
+        {
+            // Wildcards, brace lists and folders are expanded off the UI thread.
+            var (files, singleFile) = await Task.Run(() => ResolveArgs(args));
+
+            if (files.Count == 0)
+            {
+                StatusFile.Text = $"No images found for: {string.Join(' ', args)}";
+                return;
+            }
+
+            if (singleFile)
+            {
+                // One image: show it right away, then build the sidebar from its folder in the background.
+                await ShowImageAsync(files[0]);
+                await LoadFolderOfAsync(files[0]);
+            }
+            else
+            {
+                // A set (several files, a pattern or a folder): the first image is selected and shown.
+                await LoadPathsAsync(files);
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusFile.Text = $"Could not open arguments: {ex.Message}";
+        }
+    }
+
     /// <summary>Replaces the current image list and selects the first image (or <paramref name="select"/>).</summary>
     private Task LoadPathsAsync(List<string> paths, string? select = null)
     {
@@ -243,7 +431,9 @@ public partial class MainWindow : Window
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (ThumbList.SelectedItem is ThumbItem item)
+        // Skip if this image is already on screen (e.g. opened directly before the folder list was built).
+        if (ThumbList.SelectedItem is ThumbItem item
+            && !string.Equals(item.FilePath, _shownPath, StringComparison.OrdinalIgnoreCase))
             _ = ShowImageAsync(item.FilePath);
 
         UpdateStatus();
@@ -254,6 +444,7 @@ public partial class MainWindow : Window
     private async Task ShowImageAsync(string path)
     {
         var version = ++_loadVersion;
+        _shownPath = path;
         StatusFile.Text = $"Loading {Path.GetFileName(path)}...";
 
         Bitmap bitmap;
@@ -265,7 +456,10 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             if (version == _loadVersion)
+            {
+                _shownPath = null;   // allow retrying this image later
                 StatusFile.Text = $"Cannot open {Path.GetFileName(path)}: {ex.Message}";
+            }
             return;
         }
 

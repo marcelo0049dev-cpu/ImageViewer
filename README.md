@@ -46,6 +46,37 @@ dotnet restore
 dotnet run
 ```
 
+## Command line
+
+After `install.sh` the command is `mciv` (during development use `dotnet run -- <arguments>`).
+
+```bash
+mciv photo.png                # one image (its folder is loaded in the sidebar)
+mciv a.png b.jpg c.webp       # several images, the first one is shown
+mciv '*'                      # every supported image in the current folder
+mciv '*.png'                  # all PNG files
+mciv '{*.png,*.jpg,*.webp}'   # any number of extensions
+mciv '*.{png,jpg}'            # same idea with the braces after the dot
+mciv ~/Pictures               # a folder (only when it is the sole argument)
+```
+
+Quote patterns so the app expands them instead of the shell (zsh would fail with "no matches found").
+Unquoted `mciv *` and `mciv {*.png,*.jpg}` also work, because the shell expands them first; folders
+inside that expansion are ignored. Wildcards apply to file names only and matching is case-insensitive.
+Non-image files are always skipped.
+
+## Install on Linux (image viewer integration)
+
+```bash
+bash install.sh              # publish, create the launcher and set MPMike as default for images
+bash install.sh --uninstall  # remove everything
+```
+
+This copies the app to `~/.local/opt/mpmike`, creates `~/.local/share/applications/mpmike.desktop`
+and registers MPMike for PNG, JPEG, BMP, GIF and WebP. Place a square `mpmike.png` next to
+`install.sh` before installing to give it an icon. Opening an image from the file manager loads its
+whole folder with that image selected.
+
 ## Project structure
 
 ```
